@@ -46,7 +46,7 @@
     var on = !!state.user;
     document.querySelectorAll('[data-tea-auth]').forEach(function (el) {
       if (!on) {
-        el.innerHTML = '<a href="#" class="tea-auth-link" data-tea-login>登录</a>';
+        el.innerHTML = '<a href="#" class="tea-auth-link" data-tea-login>登录</a>' + '<button type="button" class="pwd-login-btn" style="margin-left:8px;cursor:pointer;background:none;border:0;color:inherit;text-decoration:underline;font:inherit">密码登录</button>';
         return;
       }
       var u = state.user;
@@ -240,4 +240,53 @@
 
   bindTheme();
   reload();
+})();
+
+/* 密码登录入口（沿用小蓝页账号密码） */
+(function () {
+  function openPwdMask() {
+    if (document.getElementById('pwdLoginMask')) return;
+    var mask = document.createElement('div');
+    mask.id = 'pwdLoginMask';
+    mask.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center';
+    mask.innerHTML =
+      '<div style="background:var(--card,#fff);color:var(--text,#222);padding:24px;border-radius:14px;width:min(360px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25)">' +
+      '<h3 style="margin:0 0 12px;font-size:1.1rem">密码登录</h3>' +
+      '<label style="display:block;margin:8px 0 4px">账号 / 邮箱</label>' +
+      '<input id="pwdAccount" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="username">' +
+      '<label style="display:block;margin:12px 0 4px">密码</label>' +
+      '<input id="pwdPass" type="password" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="current-password">' +
+      '<div id="pwdMsg" style="min-height:20px;margin-top:10px;font-size:.85rem;color:#c33"></div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">' +
+      '<button id="pwdCancel" style="padding:8px 14px;cursor:pointer">取消</button>' +
+      '<button id="pwdGo" style="padding:8px 14px;background:var(--accent,#4f6ef7);color:#fff;border:0;border-radius:8px;cursor:pointer">登录</button>' +
+      '</div></div>';
+    document.body.appendChild(mask);
+    mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
+    document.getElementById('pwdCancel').onclick = function () { mask.remove(); };
+    document.getElementById('pwdGo').onclick = function () {
+      var login = document.getElementById('pwdAccount').value.trim();
+      var pass = document.getElementById('pwdPass').value;
+      var msg = document.getElementById('pwdMsg');
+      if (!login || !pass) { msg.textContent = '请输入账号和密码'; return; }
+      msg.textContent = '登录中…';
+      fetch('/api/login/password', {
+        method: 'POST', credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ login: login, password: pass })
+      })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (res.ok && res.d && res.d.ok) { location.reload(); }
+          else { msg.textContent = (res.d && res.d.error) || '登录失败，请重试'; }
+        })
+        .catch(function () { msg.textContent = '网络错误，请重试'; });
+    };
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('pwd-login-btn')) {
+      e.preventDefault();
+      openPwdMask();
+    }
+  });
 })();
