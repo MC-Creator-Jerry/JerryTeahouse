@@ -242,51 +242,106 @@
   reload();
 })();
 
-/* 密码登录入口（沿用小蓝页账号密码） */
+/* 统一登录入口：GitHub / 邮箱验证码 / 邮箱+密码（沿用小蓝页账号体系） */
 (function () {
-  function openPwdMask() {
-    if (document.getElementById('pwdLoginMask')) return;
+  var maskId = 'xlAllLoginMask';
+  function ssoUrl() {
+    return '/api/sso/start?next=' + encodeURIComponent(location.pathname + location.search);
+  }
+  function openMask() {
+    if (document.getElementById(maskId)) return;
     var mask = document.createElement('div');
-    mask.id = 'pwdLoginMask';
+    mask.id = maskId;
     mask.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center';
     mask.innerHTML =
-      '<div style="background:var(--card,#fff);color:var(--text,#222);padding:24px;border-radius:14px;width:min(360px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25)">' +
-      '<h3 style="margin:0 0 12px;font-size:1.1rem">密码登录</h3>' +
+      '<div style="background:var(--card,#fff);color:var(--text,#222);padding:24px;border-radius:14px;width:min(380px,92vw);max-height:92vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">' +
+      '<h3 style="margin:0;font-size:1.1rem">登录 / 注册</h3>' +
+      '<button type="button" data-x-close style="border:0;background:transparent;font-size:1.3rem;cursor:pointer;color:inherit">×</button></div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:14px">' +
+      '<button type="button" data-x-tab="code" style="flex:1;padding:8px;border:0;border-radius:8px;cursor:pointer;background:var(--accent,#4f6ef7);color:#fff">邮箱验证码</button>' +
+      '<button type="button" data-x-tab="pwd" style="flex:1;padding:8px;border:0;border-radius:8px;cursor:pointer;background:var(--panel,#eef2f7);color:inherit">密码登录</button>' +
+      '<button type="button" data-x-tab="gh" style="flex:1;padding:8px;border:0;border-radius:8px;cursor:pointer;background:var(--panel,#eef2f7);color:inherit">GitHub</button></div>' +
+      '<div data-x-pane="code">' +
+      '<label style="display:block;margin:8px 0 4px">邮箱</label>' +
+      '<input id="xlEmail" type="email" placeholder="you@example.com" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="email">' +
+      '<button type="button" id="xlSend" style="margin-top:8px;width:100%;padding:9px;border:0;border-radius:8px;background:var(--panel,#eef2f7);color:inherit;cursor:pointer">发送验证码</button>' +
+      '<label style="display:block;margin:12px 0 4px">验证码</label>' +
+      '<input id="xlCode" placeholder="6 位验证码" maxlength="6" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="one-time-code">' +
+      '<button type="button" id="xlCodeGo" style="margin-top:12px;width:100%;padding:10px;border:0;border-radius:8px;background:var(--accent,#4f6ef7);color:#fff;cursor:pointer">登录 / 注册</button></div>' +
+      '<div data-x-pane="pwd" hidden>' +
       '<label style="display:block;margin:8px 0 4px">账号 / 邮箱</label>' +
-      '<input id="pwdAccount" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="username">' +
+      '<input id="xlAccount" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="username">' +
       '<label style="display:block;margin:12px 0 4px">密码</label>' +
-      '<input id="pwdPass" type="password" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="current-password">' +
-      '<div id="pwdMsg" style="min-height:20px;margin-top:10px;font-size:.85rem;color:#c33"></div>' +
-      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">' +
-      '<button id="pwdCancel" style="padding:8px 14px;cursor:pointer">取消</button>' +
-      '<button id="pwdGo" style="padding:8px 14px;background:var(--accent,#4f6ef7);color:#fff;border:0;border-radius:8px;cursor:pointer">登录</button>' +
-      '</div></div>';
+      '<input id="xlPass" type="password" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="current-password">' +
+      '<button type="button" id="xlPwdGo" style="margin-top:12px;width:100%;padding:10px;border:0;border-radius:8px;background:var(--accent,#4f6ef7);color:#fff;cursor:pointer">登录</button></div>' +
+      '<div data-x-pane="gh" hidden>' +
+      '<p style="font-size:.9rem;line-height:1.6;color:var(--muted,#666)">使用 GitHub 账号授权登录，与小蓝页共用账号体系。</p>' +
+      '<button type="button" id="xlGhGo" style="width:100%;padding:10px;border:0;border-radius:8px;background:#24292f;color:#fff;cursor:pointer">使用 GitHub 登录</button></div>' +
+      '<div id="xlMsg" style="min-height:20px;margin-top:10px;font-size:.85rem;color:#c33"></div></div>';
     document.body.appendChild(mask);
+    function msg(t, ok) { var m = mask.querySelector('#xlMsg'); m.style.color = ok ? '#1d9e75' : '#c33'; m.textContent = t; }
+    mask.querySelector('[data-x-close]').onclick = function () { mask.remove(); };
     mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
-    document.getElementById('pwdCancel').onclick = function () { mask.remove(); };
-    document.getElementById('pwdGo').onclick = function () {
-      var login = document.getElementById('pwdAccount').value.trim();
-      var pass = document.getElementById('pwdPass').value;
-      var msg = document.getElementById('pwdMsg');
-      if (!login || !pass) { msg.textContent = '请输入账号和密码'; return; }
-      msg.textContent = '登录中…';
-      fetch('/api/login/password', {
-        method: 'POST', credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ login: login, password: pass })
-      })
+    var tabs = mask.querySelectorAll('[data-x-tab]');
+    Array.prototype.forEach.call(tabs, function (b) {
+      b.onclick = function () {
+        Array.prototype.forEach.call(tabs, function (x) {
+          x.style.background = x === b ? 'var(--accent,#4f6ef7)' : 'var(--panel,#eef2f7)';
+          x.style.color = x === b ? '#fff' : 'inherit';
+        });
+        Array.prototype.forEach.call(mask.querySelectorAll('[data-x-pane]'), function (p) {
+          p.hidden = p.getAttribute('data-x-pane') !== b.getAttribute('data-x-tab');
+        });
+        msg('', false);
+      };
+    });
+    mask.querySelector('#xlGhGo').onclick = function () { location.href = ssoUrl(); };
+    mask.querySelector('#xlSend').onclick = function () {
+      var email = mask.querySelector('#xlEmail').value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg('请输入有效的邮箱地址'); return; }
+      var btn = this; btn.disabled = true; msg('发送中…', true);
+      fetch('/api/email/send', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email, intent: 'login' }) })
         .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
         .then(function (res) {
-          if (res.ok && res.d && res.d.ok) { location.reload(); }
-          else { msg.textContent = (res.d && res.d.error) || '登录失败，请重试'; }
-        })
-        .catch(function () { msg.textContent = '网络错误，请重试'; });
+          btn.disabled = false;
+          if (res.ok && res.d && res.d.ok) msg('验证码已发送到 ' + email + '（10 分钟内有效）', true);
+          else if (res.d && res.d.error === 'too_frequent') msg('发送过于频繁，请稍后再试');
+          else msg((res.d && res.d.error) || '发送失败，请重试');
+        }).catch(function () { btn.disabled = false; msg('网络错误，请重试'); });
     };
+    mask.querySelector('#xlCodeGo').onclick = function () {
+      var email = mask.querySelector('#xlEmail').value.trim();
+      var code = mask.querySelector('#xlCode').value.trim();
+      if (!email || !/^\d{6}$/.test(code)) { msg('请填邮箱和 6 位验证码'); return; }
+      var btn = this; btn.disabled = true; msg('验证中…', true);
+      fetch('/api/email/verify', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email, code: code }) })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          btn.disabled = false;
+          if (res.ok && res.d && res.d.ok) location.reload();
+          else msg((res.d && res.d.error) || '验证失败，请检查验证码');
+        }).catch(function () { btn.disabled = false; msg('网络错误，请重试'); });
+    };
+    mask.querySelector('#xlPwdGo').onclick = function () {
+      var login = mask.querySelector('#xlAccount').value.trim();
+      var pass = mask.querySelector('#xlPass').value;
+      if (!login || !pass) { msg('请输入账号和密码'); return; }
+      var btn = this; btn.disabled = true; msg('登录中…', true);
+      fetch('/api/login/password', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: login, password: pass }) })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          btn.disabled = false;
+          if (res.ok && res.d && res.d.ok) location.reload();
+          else msg((res.d && res.d.error) || '登录失败，请重试');
+        }).catch(function () { btn.disabled = false; msg('网络错误，请重试'); });
+    };
+    try { mask.querySelector('#xlEmail').focus(); } catch (e) {}
   }
   document.addEventListener('click', function (e) {
-    if (e.target && e.target.classList && e.target.classList.contains('pwd-login-btn')) {
-      e.preventDefault();
-      openPwdMask();
+    var t = e.target;
+    if (t && t.classList && (t.classList.contains('pwd-login-btn') || t.classList.contains('bs-link') && /sso\/start/.test(t.getAttribute('href') || '') || t.classList.contains('login-btn') || t.hasAttribute && t.hasAttribute('data-tea-login'))) {
+      e.preventDefault(); e.stopPropagation(); openMask();
     }
-  });
+  }, true);
 })();
