@@ -262,6 +262,11 @@
       '<button type="button" data-x-tab="code" style="flex:1;padding:8px;border:0;border-radius:8px;cursor:pointer;background:var(--accent,#4f6ef7);color:#fff">邮箱验证码</button>' +
       '<button type="button" data-x-tab="pwd" style="flex:1;padding:8px;border:0;border-radius:8px;cursor:pointer;background:var(--panel,#eef2f7);color:inherit">密码登录</button>' +
       '<button type="button" data-x-tab="gh" style="flex:1;padding:8px;border:0;border-radius:8px;cursor:pointer;background:var(--panel,#eef2f7);color:inherit">GitHub</button></div>' +
+      '<div style="display:flex;gap:6px;margin:0 0 14px">' +
+      '<button type="button" id="xlQrEntry" style="flex:1;padding:9px;border:1px solid var(--card-border,#ddd);border-radius:8px;cursor:pointer;background:var(--panel,#eef2f7);color:inherit;font-weight:700">扫码登录</button>' +
+      '<button type="button" id="xlXlEntry" style="flex:1;padding:9px;border:1px solid var(--card-border,#ddd);border-radius:8px;cursor:pointer;background:var(--panel,#eef2f7);color:inherit;font-weight:700">通过小蓝页登录</button>' +
+      '</div>' +
+
       '<div data-x-pane="code">' +
       '<label style="display:block;margin:8px 0 4px">邮箱</label>' +
       '<input id="xlEmail" type="email" placeholder="you@example.com" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #bbb;border-radius:8px" autocomplete="email">' +
@@ -278,6 +283,10 @@
       '<div data-x-pane="gh" hidden>' +
       '<p style="font-size:.9rem;line-height:1.6;color:var(--muted,#666)">使用 GitHub 账号授权登录，与小蓝页共用账号体系。</p>' +
       '<button type="button" id="xlGhGo" style="width:100%;padding:10px;border:0;border-radius:8px;background:#24292f;color:#fff;cursor:pointer">使用 GitHub 登录</button></div>' +
+      '<div data-x-pane="qr" hidden style="text-align:center;padding:6px 0">' +
+      '<img id="xlQrImg" alt="登录二维码" style="width:196px;height:196px;background:#fff;padding:8px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.12)" />' +
+      '<div id="xlQrTip" style="font-size:.82rem;color:var(--muted,#666);margin-top:10px;line-height:1.6">请用手机小蓝页扫码并在手机上确认登录</div>' +
+      '</div>' +
       '<div id="xlMsg" style="min-height:20px;margin-top:10px;font-size:.85rem;color:#c33"></div></div>';
     document.body.appendChild(mask);
     // 锁定弹窗高度并垂直居中内容：以邮箱验证码页签为准，留白均匀
@@ -306,6 +315,46 @@
       };
     });
     mask.querySelector('#xlGhGo').onclick = function () { location.href = ssoUrl(); };
+    // 扫码登录 / 通过小蓝页登录
+    var qrTimer = 0, qrBox = mask.querySelector('[data-x-pane="qr"]');
+    function qrStop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = 0; } }
+    mask.querySelector('#xlXlEntry').onclick = function () {
+      location.href = 'https://mc-creator-jerry-webpage.pages.dev/sso.html?next=' + encodeURIComponent(location.pathname + location.search);
+    };
+    mask.querySelector('#xlQrEntry').onclick = function () {
+      qrStop();
+      Array.prototype.forEach.call(mask.querySelectorAll('[data-x-tab]'), function (b) {
+        b.style.background = 'var(--panel,#eef2f7)'; b.style.color = 'inherit';
+      });
+      Array.prototype.forEach.call(mask.querySelectorAll('[data-x-pane]'), function (p) { p.hidden = true; });
+      qrBox.hidden = false;
+      msg('正在生成二维码…', true);
+      fetch('/api/qr/create', { method: 'POST', credentials: 'include' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.ok || !d.url) { msg('二维码生成失败，请重试'); return; }
+          try {
+            var qr = qrcode(0, 'M'); qr.addData(d.url); qr.make();
+            mask.querySelector('#xlQrImg').src = qr.createDataURL(6, 4);
+          } catch (e) { msg('二维码渲染失败，请刷新重试'); return; }
+          mask.querySelector('#xlQrTip').innerHTML = '请用手机扫描二维码，在手机上确认登录<br/>（5 分钟内有效）';
+          msg('', true);
+          var tries = 0;
+          qrTimer = setInterval(function () {
+            if (qrBox.hidden) { qrStop(); return; }
+            if (++tries > 100) { qrStop(); mask.querySelector('#xlQrTip').textContent = '二维码已过期，请重新打开'; return; }
+            fetch('/api/qr/status?sid=' + encodeURIComponent(d.sid) + '&poll=' + encodeURIComponent(d.poll), { credentials: 'include' })
+              .then(function (r) { return r.json(); })
+              .then(function (s) {
+                if (s.status === 'ok') { qrStop(); msg('登录成功', true); setTimeout(function () { location.reload(); }, 600); }
+                else if (s.status === 'expired' || s.status === 'invalid') { qrStop(); mask.querySelector('#xlQrTip').textContent = '二维码已失效，请重新打开'; }
+              }).catch(function () {});
+          }, 1800);
+        })
+        .catch(function () { msg('网络错误，请重试'); });
+    };
+    var oldClose = mask.querySelector('[data-x-close]').onclick;
+    mask.querySelector('[data-x-close]').onclick = function () { qrStop(); if (oldClose) oldClose(); };
     mask.querySelector('#xlSend').onclick = function () {
       var email = mask.querySelector('#xlEmail').value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg('请输入有效的邮箱地址'); return; }
