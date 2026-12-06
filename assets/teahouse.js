@@ -280,6 +280,12 @@
       '<button type="button" id="xlGhGo" style="width:100%;padding:10px;border:0;border-radius:8px;background:#24292f;color:#fff;cursor:pointer">使用 GitHub 登录</button></div>' +
       '<div id="xlMsg" style="min-height:20px;margin-top:10px;font-size:.85rem;color:#c33"></div></div>';
     document.body.appendChild(mask);
+    // 锁定弹窗高度：以邮箱验证码页签为准，切换页签时弹窗不变矮
+    try {
+      var codePane = mask.querySelector('[data-x-pane="code"]');
+      var lockH = codePane.offsetHeight;
+      Array.prototype.forEach.call(mask.querySelectorAll('[data-x-pane]'), function (p) { p.style.minHeight = lockH + 'px'; });
+    } catch (e) {}
     function msg(t, ok) { var m = mask.querySelector('#xlMsg'); m.style.color = ok ? '#1d9e75' : '#c33'; m.textContent = t; }
     mask.querySelector('[data-x-close]').onclick = function () { mask.remove(); };
     mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
