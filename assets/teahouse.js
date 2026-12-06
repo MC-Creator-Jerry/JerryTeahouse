@@ -46,7 +46,7 @@
     var on = !!state.user;
     document.querySelectorAll('[data-tea-auth]').forEach(function (el) {
       if (!on) {
-        el.innerHTML = '<a href="#" class="tea-auth-link" data-tea-login>登录</a>' + '<button type="button" class="pwd-login-btn" style="margin-left:8px;cursor:pointer;background:none;border:0;color:inherit;text-decoration:underline;font:inherit">密码登录</button>';
+        el.innerHTML = '<a href="#" class="tea-auth-link" data-tea-login>登录/注册</a>';
         return;
       }
       var u = state.user;
